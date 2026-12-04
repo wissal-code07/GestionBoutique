@@ -33,7 +33,7 @@ public class GestionStock {
 
     /** Liste tous les produits. Requête LISTER. */
     public List<Produit> lister() {
-    return new ArrayList<>(produits.values());
+        return new ArrayList<>(produits.values());
     }
 
     /**
@@ -41,8 +41,19 @@ public class GestionStock {
      * Doit appeler produit.acheter(quantite) : c'est là que se joue l'anti-survente.
      */
     public int commander(String client, int idProduit, int quantite) {
-        // TODO Membre 1
-        throw new UnsupportedOperationException("À faire");
+    if (client == null || quantite <= 0) {
+        throw new IllegalArgumentException("Valeur invalide");
+    }
+    Produit produit = produits.get(idProduit);
+    if (produit == null) {
+        throw new IllegalArgumentException("Produit inconnu");
+    }
+    if (!produit.acheter(quantite)) {
+        throw new IllegalArgumentException("Stock insuffisant");
+    }
+    int id = prochainIdCommande.getAndIncrement();
+    commandes.add(new Commande(id, client, idProduit, quantite));
+    return id;
     }
 
     /** Commandes d'un client. Requête MES_COMMANDES. */
