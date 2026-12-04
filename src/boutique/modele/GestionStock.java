@@ -1,5 +1,6 @@
 package boutique.modele;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -22,14 +23,17 @@ public class GestionStock {
 
     /** Ajoute un produit et renvoie son id. Requête AJOUTER (admin). */
     public int ajouter(String nom, int prix, int stock) {
-        // TODO Membre 1 : vérifier les valeurs, créer le Produit, le ranger dans la map
-        throw new UnsupportedOperationException("À faire");
+    if (nom == null || nom.isBlank() || nom.contains(";") || prix <= 0 || stock < 0) {
+        throw new IllegalArgumentException("Valeur invalide");
+    }
+    int id = prochainIdProduit.getAndIncrement();
+    produits.put(id, new Produit(id, nom, prix, stock));
+    return id;
     }
 
     /** Liste tous les produits. Requête LISTER. */
     public List<Produit> lister() {
-        // TODO Membre 1
-        throw new UnsupportedOperationException("À faire");
+    return new ArrayList<>(produits.values());
     }
 
     /**
