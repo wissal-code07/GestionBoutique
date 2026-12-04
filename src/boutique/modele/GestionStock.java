@@ -1,0 +1,64 @@
+package boutique.modele;
+
+import java.util.List;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
+
+/**
+ * Les produits et les commandes, partagés par tous les threads du serveur.
+ * Responsable : Membre 1.
+ *
+ * En cas de refus, les méthodes lèvent une IllegalArgumentException dont le message
+ * est envoyé tel quel au client dans la ligne ERREUR;message
+ * (par exemple "Produit inconnu", "Stock insuffisant", "Valeur invalide").
+ */
+public class GestionStock {
+
+    private final ConcurrentHashMap<Integer, Produit> produits = new ConcurrentHashMap<>();
+    private final CopyOnWriteArrayList<Commande> commandes = new CopyOnWriteArrayList<>();
+    private final AtomicInteger prochainIdProduit = new AtomicInteger(1);
+    private final AtomicInteger prochainIdCommande = new AtomicInteger(1);
+
+    /** Ajoute un produit et renvoie son id. Requête AJOUTER (admin). */
+    public int ajouter(String nom, int prix, int stock) {
+        // TODO Membre 1 : vérifier les valeurs, créer le Produit, le ranger dans la map
+        throw new UnsupportedOperationException("À faire");
+    }
+
+    /** Liste tous les produits. Requête LISTER. */
+    public List<Produit> lister() {
+        // TODO Membre 1
+        throw new UnsupportedOperationException("À faire");
+    }
+
+    /**
+     * Passe une commande et renvoie son id. Requête COMMANDER.
+     * Doit appeler produit.acheter(quantite) : c'est là que se joue l'anti-survente.
+     */
+    public int commander(String client, int idProduit, int quantite) {
+        // TODO Membre 1
+        throw new UnsupportedOperationException("À faire");
+    }
+
+    /** Commandes d'un client. Requête MES_COMMANDES. */
+    public List<Commande> commandesDe(String client) {
+        // TODO Membre 1
+        throw new UnsupportedOperationException("À faire");
+    }
+
+    /** Toutes les commandes. Requête TOUTES_COMMANDES (admin). */
+    public List<Commande> toutesCommandes() {
+        // TODO Membre 1
+        throw new UnsupportedOperationException("À faire");
+    }
+
+    /** Change le stock d'un produit. Requête STOCK (admin). */
+    public void modifierStock(int idProduit, int nouveauStock) {
+        // TODO Membre 1
+        throw new UnsupportedOperationException("À faire");
+    }
+
+    // TODO Membres 1 et 6 : se mettre d'accord au jour 1 sur la façon dont Persistance
+    // remet en mémoire les produits et commandes lus dans les fichiers (avec leurs ids).
+}
