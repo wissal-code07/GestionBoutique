@@ -58,21 +58,28 @@ public class GestionStock {
 
     /** Commandes d'un client. Requête MES_COMMANDES. */
     public List<Commande> commandesDe(String client) {
-        // TODO Membre 1
-        throw new UnsupportedOperationException("À faire");
+    List<Commande> resultat = new ArrayList<>();
+    for (Commande c : commandes) {
+        if (c.getClient().equals(client)) {
+            resultat.add(c);
+        }
     }
+    return resultat;
+}
 
     /** Toutes les commandes. Requête TOUTES_COMMANDES (admin). */
     public List<Commande> toutesCommandes() {
-        // TODO Membre 1
-        throw new UnsupportedOperationException("À faire");
-    }
+    return new ArrayList<>(commandes);
+}
 
     /** Change le stock d'un produit. Requête STOCK (admin). */
     public void modifierStock(int idProduit, int nouveauStock) {
-        // TODO Membre 1
-        throw new UnsupportedOperationException("À faire");
+    Produit produit = produits.get(idProduit);
+    if (produit == null) {
+        throw new IllegalArgumentException("Produit inconnu");
     }
+    produit.setStock(nouveauStock);
+}
 
     // TODO Membres 1 et 6 : se mettre d'accord au jour 1 sur la façon dont Persistance
     // remet en mémoire les produits et commandes lus dans les fichiers (avec leurs ids).
