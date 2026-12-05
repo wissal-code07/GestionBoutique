@@ -48,7 +48,7 @@ public class ClientReseau {
         return produits;
     }
 
-    public synchronized int commander(int idProduit, int quantite)
+     public synchronized int commander(int idProduit, int quantite)
             throws IOException, ErreurServeurException {
         envoyer("COMMANDER;" + idProduit + ";" + quantite);
         return lireId();
