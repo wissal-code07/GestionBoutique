@@ -1,5 +1,6 @@
 package boutique.modele;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -22,14 +23,17 @@ public class GestionStock {
 
     /** Ajoute un produit et renvoie son id. Requête AJOUTER (admin). */
     public int ajouter(String nom, int prix, int stock) {
-        // TODO Membre 1 : vérifier les valeurs, créer le Produit, le ranger dans la map
-        throw new UnsupportedOperationException("À faire");
+    if (nom == null || nom.isBlank() || nom.contains(";") || prix <= 0 || stock < 0) {
+        throw new IllegalArgumentException("Valeur invalide");
+    }
+    int id = prochainIdProduit.getAndIncrement();
+    produits.put(id, new Produit(id, nom, prix, stock));
+    return id;
     }
 
     /** Liste tous les produits. Requête LISTER. */
     public List<Produit> lister() {
-        // TODO Membre 1
-        throw new UnsupportedOperationException("À faire");
+        return new ArrayList<>(produits.values());
     }
 
     /**
@@ -37,27 +41,45 @@ public class GestionStock {
      * Doit appeler produit.acheter(quantite) : c'est là que se joue l'anti-survente.
      */
     public int commander(String client, int idProduit, int quantite) {
-        // TODO Membre 1
-        throw new UnsupportedOperationException("À faire");
+    if (client == null || quantite <= 0) {
+        throw new IllegalArgumentException("Valeur invalide");
+    }
+    Produit produit = produits.get(idProduit);
+    if (produit == null) {
+        throw new IllegalArgumentException("Produit inconnu");
+    }
+    if (!produit.acheter(quantite)) {
+        throw new IllegalArgumentException("Stock insuffisant");
+    }
+    int id = prochainIdCommande.getAndIncrement();
+    commandes.add(new Commande(id, client, idProduit, quantite));
+    return id;
     }
 
     /** Commandes d'un client. Requête MES_COMMANDES. */
     public List<Commande> commandesDe(String client) {
-        // TODO Membre 1
-        throw new UnsupportedOperationException("À faire");
+    List<Commande> resultat = new ArrayList<>();
+    for (Commande c : commandes) {
+        if (c.getClient().equals(client)) {
+            resultat.add(c);
+        }
     }
+    return resultat;
+}
 
     /** Toutes les commandes. Requête TOUTES_COMMANDES (admin). */
     public List<Commande> toutesCommandes() {
-        // TODO Membre 1
-        throw new UnsupportedOperationException("À faire");
-    }
+    return new ArrayList<>(commandes);
+}
 
     /** Change le stock d'un produit. Requête STOCK (admin). */
     public void modifierStock(int idProduit, int nouveauStock) {
-        // TODO Membre 1
-        throw new UnsupportedOperationException("À faire");
+    Produit produit = produits.get(idProduit);
+    if (produit == null) {
+        throw new IllegalArgumentException("Produit inconnu");
     }
+    produit.setStock(nouveauStock);
+}
 
     // TODO Membres 1 et 6 : se mettre d'accord au jour 1 sur la façon dont Persistance
     // remet en mémoire les produits et commandes lus dans les fichiers (avec leurs ids).

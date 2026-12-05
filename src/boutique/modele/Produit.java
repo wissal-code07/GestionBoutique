@@ -52,7 +52,9 @@ public class Produit {
     }
 
     public synchronized void setStock(int quantite) {
-        // TODO Membre 1 : refuser un stock négatif
-        this.stock = quantite;
+    if (quantite < 0) {
+        throw new IllegalArgumentException("Valeur invalide");
     }
+    this.stock = quantite;
+}
 }
