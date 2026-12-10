@@ -177,3 +177,51 @@ public class FenetreClient extends JFrame {
 
     private void activerBoutons(boolean actif) {
         btnCommander.setEnabled(actif);
+        btnActualiser.setEnabled(actif);
+        btnMesCommandes.setEnabled(actif);
+    }
+
+    // ------------------------------------------------------------- lancement
+
+    public static void main(String[] args) {
+        SwingUtilities.invokeLater(() -> {
+            String nom = JOptionPane.showInputDialog(null, "Ton nom :", "Connexion",
+                    JOptionPane.QUESTION_MESSAGE);
+            if (nom == null) {
+                return;
+            }
+            nom = nom.trim();
+            if (nom.isEmpty() || nom.contains(";")) {
+                JOptionPane.showMessageDialog(null, "Nom invalide (vide ou contenant « ; »).",
+                        "Erreur", JOptionPane.ERROR_MESSAGE);
+                return;
+            }
+
+            final String nomClient = nom;
+            final ClientReseau reseau = new ClientReseau();
+            new SwingWorker<Void, Void>() {
+                @Override
+                protected Void doInBackground() throws Exception {
+                    reseau.connecter(HOTE, PORT, nomClient);
+                    return null;
+                }
+
+                @Override
+                protected void done() {
+                    try {
+                        get();
+                        FenetreClient f = new FenetreClient(reseau, nomClient);
+                        f.setVisible(true);
+                        f.actualiser();
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    } catch (ExecutionException e) {
+                        JOptionPane.showMessageDialog(null,
+                                "Impossible de se connecter : " + e.getCause().getMessage(),
+                                "Erreur", JOptionPane.ERROR_MESSAGE);
+                    }
+                }
+            }.execute();
+        });
+    }
+}
