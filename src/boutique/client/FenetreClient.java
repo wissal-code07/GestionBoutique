@@ -80,16 +80,16 @@ public class FenetreClient extends JFrame {
     private final Bouton navCatalogue = boutonMenu("Catalogue", Pictogramme.GRILLE);
     private final Bouton navCommandes = boutonMenu("Mes commandes", Pictogramme.DOCUMENT);
     private final JPanel grille = new JPanel(new GridLayout(0, 3, 18, 18));
-    private final JLabel sousTitreCatalogue = new JLabel(" ");
+    private final JLabel sousTitreCatalogue = new Theme.Etiquette(" ");
     private final Theme.ChampIndice recherche = new Theme.ChampIndice("Rechercher un produit…", 16);
     private final Pilule piluleDirect = new Pilule("Connexion…", Theme.TEXTE_PALE);
     private final Pilule piluleDirectMenu = new Pilule("Connexion…", Theme.TEXTE_PALE);
 
     // statistiques (identiques sur les deux pages)
-    private final JLabel[] valeursDisponibles = {new JLabel("0"), new JLabel("0")};
-    private final JLabel[] valeursCommandes = {new JLabel("0"), new JLabel("0")};
-    private final JLabel[] valeursDepense = {new JLabel("0 DA"), new JLabel("0 DA")};
-    private final JLabel valeurArticles = new JLabel("0");
+    private final JLabel[] valeursDisponibles = {new Theme.Etiquette("0"), new Theme.Etiquette("0")};
+    private final JLabel[] valeursCommandes = {new Theme.Etiquette("0"), new Theme.Etiquette("0")};
+    private final JLabel[] valeursDepense = {new Theme.Etiquette("0 DA"), new Theme.Etiquette("0 DA")};
+    private final JLabel valeurArticles = new Theme.Etiquette("0");
 
     private final DefaultTableModel modeleCommandes = new DefaultTableModel(
             new Object[]{"N°", "Produit", "Prix unitaire", "Quantité", "Total"}, 0) {
@@ -100,7 +100,7 @@ public class FenetreClient extends JFrame {
     };
     private final JTable tableCommandes = new JTable(modeleCommandes);
 
-    private final JLabel message = new JLabel(" ");
+    private final JLabel message = new Theme.Etiquette(" ");
 
     public FenetreClient(ClientReseau reseau, String nomClient) {
         super("Boutique en ligne – " + nomClient);
@@ -284,7 +284,7 @@ public class FenetreClient extends JFrame {
         haut.setOpaque(false);
         Pilule direct = new Pilule("Mise à jour automatique", Theme.ROSE);
         haut.add(entete(Theme.texte("Mes commandes", 28f, true, Theme.TEXTE),
-                new JLabel("Historique de vos achats, la plus récente en premier."), direct), BorderLayout.NORTH);
+                new Theme.Etiquette("Historique de vos achats, la plus récente en premier."), direct), BorderLayout.NORTH);
         JPanel stats = new JPanel(new GridLayout(1, 3, 16, 0));
         stats.setOpaque(false);
         stats.add(carteStat("Commandes", valeursCommandes[1], Theme.BLEU));
@@ -663,7 +663,7 @@ public class FenetreClient extends JFrame {
     private static JPanel carteStat(String libelle, JLabel valeur, Color couleur) {
         Carte carte = new Carte(new BorderLayout(0, 8), 20);
         carte.setBorder(new EmptyBorder(16, 20, 16, 20));
-        JLabel nom = new JLabel(libelle, new Puce(couleur), SwingConstants.LEFT);
+        JLabel nom = new Theme.Etiquette(libelle, new Puce(couleur), SwingConstants.LEFT);
         nom.setIconTextGap(8);
         nom.setForeground(Theme.TEXTE_DOUX);
         valeur.setForeground(Theme.TEXTE);

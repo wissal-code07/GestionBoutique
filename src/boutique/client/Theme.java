@@ -143,10 +143,38 @@ public final class Theme {
     }
 
     public static JLabel texte(String s, float taille, boolean gras, Color couleur) {
-        JLabel l = new JLabel(s);
+        JLabel l = new Etiquette(s);
         l.setFont(l.getFont().deriveFont(gras ? Font.BOLD : Font.PLAIN, taille));
         l.setForeground(couleur);
         return l;
+    }
+
+    /**
+     * JLabel avec une petite marge en largeur. Sous Windows avec un zoom d'écran à 125 % ou 150 %,
+     * Java dessine parfois le texte un peu plus large que la taille calculée, ce qui le coupe
+     * en « … » dans les mises en page qui utilisent la taille préférée.
+     */
+    public static class Etiquette extends JLabel {
+        public Etiquette(String s) {
+            super(s);
+        }
+
+        public Etiquette(String s, Icon icone, int alignement) {
+            super(s, icone, alignement);
+        }
+
+        @Override
+        public Dimension getPreferredSize() {
+            Dimension d = super.getPreferredSize();
+            if (!isPreferredSizeSet()) {
+                d.width += marge(this);
+            }
+            return d;
+        }
+    }
+
+    static int marge(JComponent c) {
+        return (int) Math.ceil(c.getFont().getSize2D() * 0.4f) + 4;
     }
 
     /** « Bienvenue, <rose>nom</rose> » comme sur la maquette. */
@@ -410,13 +438,14 @@ public final class Theme {
     }
 
     /** Étiquette en pilule colorée (état du stock, « En direct »…). */
-    public static class Pilule extends JLabel {
+    public static class Pilule extends Etiquette {
         private Color couleur;
 
         public Pilule(String texte, Color couleur) {
             super(texte);
             setFont(getFont().deriveFont(Font.BOLD, 12f));
             setBorder(new EmptyBorder(4, 11, 4, 11));
+            setHorizontalAlignment(SwingConstants.CENTER);
             setCouleur(couleur);
         }
 
