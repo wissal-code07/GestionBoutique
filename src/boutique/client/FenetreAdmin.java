@@ -90,12 +90,7 @@ public class FenetreAdmin extends JFrame {
     // ----- apparence : appliquée une seule fois, avant la création des composants
     // -----
     static {
-        try {
-            UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
-        } catch (Exception e) {
-            // on garde l'apparence par défaut si le style du système n'est pas disponible
-        }
-        appliquerPolice();
+        Theme.installer();   // thème sombre commun (voir Theme.java)
     }
 
     private static final String HOTE_DEFAUT = "localhost";
@@ -104,38 +99,47 @@ public class FenetreAdmin extends JFrame {
     private static final int SEUIL_STOCK_FAIBLE = 5;
 
     // ----- palette -----
-    private static final Color BLEU_FONCE = new Color(0x111827);
-    private static final Color BLEU = new Color(0x0F9D8A);
-    private static final Color BLEU_SURVOL = new Color(0x0B7D6E);
-    private static final Color FOND = new Color(0xF3F4F6);
-    private static final Color LIGNE_PAIRE = new Color(0xF1F5FA);
-    private static final Color BORDURE = new Color(0xD5DBE3);
-    private static final Color VERT = new Color(0x1E8E4E);
-    private static final Color ROUGE = new Color(0xC0392B);
-    private static final Color ORANGE = new Color(0xD68910);
-    private static final Color GRIS = new Color(0x6B7785);
-    private static final Color VIOLET = new Color(0x7C3AED);
-    private static final Color BLEU_STAT = new Color(0x2563EB);
+    // (noms d'origine conservés, valeurs reprises du thème sombre de Theme.java)
+    private static final Color BLEU_FONCE = Theme.TEXTE;          // textes principaux
+    private static final Color BLEU = Theme.ROSE;                 // accent
+    private static final Color BLEU_SURVOL = Theme.ROSE_FONCE;
+    private static final Color FOND = Theme.CARTE;
+    private static final Color LIGNE_PAIRE = new Color(0x1B171E);
+    private static final Color BORDURE = Theme.BORDURE;
+    private static final Color VERT = Theme.VERT;
+    private static final Color ROUGE = Theme.ROUGE;
+    private static final Color ORANGE = Theme.ORANGE;
+    private static final Color GRIS = Theme.TEXTE_DOUX;
+    private static final Color VIOLET = Theme.VIOLET;
+    private static final Color BLEU_STAT = Theme.BLEU;
 
     private static final DecimalFormat FORMAT_NOMBRE = creerFormat();
 
     private final transient ClientReseau reseau = new ClientReseau();
+    // Membre 6 : deuxième connexion qui reçoit les mises à jour en direct (EVT;...)
+    private final transient EcouteurServeur ecouteur = new EcouteurServeur();
+    private transient Timer rafraichissementDirect;
+    private boolean enDirect = false;
+    // tableau de bord (affichage uniquement)
+    private final Theme.Barres graphiqueStock = new Theme.Barres();
+    private final JPanel listeDernieres = new JPanel();
+    private final Theme.Pilule piluleDirect = new Theme.Pilule("Hors ligne", Theme.TEXTE_PALE);
     private final Map<Integer, String> nomsProduits = new HashMap<>();
 
     // ----- navigation -----
     private final Bouton boutonNavAccueil = creerBoutonMenu("Accueil", Pictogramme.ACCUEIL);
     private final Bouton boutonNavProduits = creerBoutonMenu("Produits et stock", Pictogramme.PRODUITS);
     private final Bouton boutonNavCommandes = creerBoutonMenu("Commandes", Pictogramme.COMMANDES);
-    private final Bouton boutonDeconnexion = new Bouton("Se déconnecter", null, new Color(0x3B1F23),
-            new Color(0xF1948A), new Color(0x4B5563));
+    private final Bouton boutonDeconnexion = new Bouton("Se déconnecter", Theme.SURFACE, Theme.SURFACE_SURVOL,
+            Theme.ROUGE, Theme.alpha(Theme.ROUGE, 110));
     private final CardLayout pagesLayout = new CardLayout();
     private final JPanel pages = new JPanel(pagesLayout);
     private final JLabel puce = new JLabel("\u25CF");
     private final JLabel texteConnexion = new JLabel("Hors ligne");
 
     // ----- accueil -----
-    private final Bouton boutonConnexion = new Bouton("Se connecter", null, new Color(0x12332F),
-            new Color(0x4CD08A), new Color(0x2F6F63));
+    private final Bouton boutonConnexion = new Bouton("Se connecter", BLEU, BLEU_SURVOL,
+            Theme.ROSE_TEXTE, null);
     private final JLabel valeurProduits = new JLabel("0");
     private final JLabel valeurStock = new JLabel("0");
     private final JLabel valeurFaible = new JLabel("0");
@@ -191,8 +195,7 @@ public class FenetreAdmin extends JFrame {
         this.hoteServeur = hote;
         this.portServeur = port;
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        getContentPane().setBackground(FOND);
-        setLayout(new BorderLayout());
+        setContentPane(new Theme.Fond(new BorderLayout()));
 
         pages.setOpaque(false);
         pages.add(construireAccueil(), "accueil");
@@ -240,6 +243,7 @@ public class FenetreAdmin extends JFrame {
         addWindowListener(new WindowAdapter() {
             @Override
             public void windowClosing(WindowEvent e) {
+                ecouteur.arreter();
                 reseau.fermer();
             }
         });
@@ -247,8 +251,8 @@ public class FenetreAdmin extends JFrame {
         afficherPage("accueil");
         definirConnexion(false);
         mettreAJourSelection();
-        setSize(1180, 700);
-        setMinimumSize(new Dimension(1020, 600));
+        setSize(1260, 800);
+        setMinimumSize(new Dimension(1100, 720));
         setLocationRelativeTo(null);
 
         // pas de connexion automatique : l'utilisateur clique sur « Se connecter »
@@ -263,10 +267,8 @@ public class FenetreAdmin extends JFrame {
     private JPanel construireBasDePage() {
         etat.setForeground(GRIS);
         JPanel barre = new JPanel(new BorderLayout(10, 0));
-        barre.setBackground(Color.WHITE);
-        barre.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createMatteBorder(1, 0, 0, 0, BORDURE),
-                BorderFactory.createEmptyBorder(5, 14, 5, 10)));
+        barre.setOpaque(false);
+        barre.setBorder(BorderFactory.createEmptyBorder(2, 30, 10, 26));
         barre.add(etat, BorderLayout.CENTER);
 
         signal.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
@@ -286,17 +288,21 @@ public class FenetreAdmin extends JFrame {
     }
 
     private JPanel construireMenu() {
-        JPanel menu = new JPanel();
+        Theme.Carte menu = new Theme.Carte(null, 24);
+        menu.fondHaut = new Color(0x18131B);
+        menu.fondBas = Theme.PANNEAU;
         menu.setLayout(new BoxLayout(menu, BoxLayout.Y_AXIS));
-        menu.setBackground(BLEU_FONCE);
-        menu.setBorder(BorderFactory.createEmptyBorder(22, 14, 18, 14));
-        menu.setPreferredSize(new Dimension(230, 0));
+        menu.setBorder(BorderFactory.createEmptyBorder(24, 16, 18, 16));
+        menu.setPreferredSize(new Dimension(232, 0));
 
         JLabel titre = new JLabel("Boutique");
-        titre.setForeground(Color.WHITE);
-        titre.setFont(titre.getFont().deriveFont(Font.BOLD, 24f));
+        titre.setIcon(new Theme.Pictogramme(Theme.Pictogramme.BOITE, 24, Theme.ROSE));
+        titre.setIconTextGap(10);
+        titre.setForeground(Theme.TEXTE);
+        titre.setFont(titre.getFont().deriveFont(Font.BOLD, 21f));
         JLabel sousTitre = new JLabel("Espace administrateur");
-        sousTitre.setForeground(new Color(0x9CA3AF));
+        sousTitre.setForeground(Theme.TEXTE_PALE);
+        sousTitre.setBorder(BorderFactory.createEmptyBorder(4, 34, 0, 0));
         titre.setAlignmentX(Component.LEFT_ALIGNMENT);
         sousTitre.setAlignmentX(Component.LEFT_ALIGNMENT);
         menu.add(titre);
@@ -314,14 +320,14 @@ public class FenetreAdmin extends JFrame {
         badge.setOpaque(false);
         badge.setAlignmentX(Component.LEFT_ALIGNMENT);
         puce.setFont(puce.getFont().deriveFont(16f));
-        texteConnexion.setForeground(Color.WHITE);
+        texteConnexion.setForeground(Theme.TEXTE_DOUX);
         badge.add(puce);
         badge.add(texteConnexion);
         badge.setMaximumSize(new Dimension(Integer.MAX_VALUE, 28));
         menu.add(badge);
         menu.add(Box.createVerticalStrut(10));
 
-        boutonConnexion.setIcone(Pictogramme.CONNEXION, new Color(0x4CD08A));
+        boutonConnexion.setIcone(Pictogramme.CONNEXION, Theme.ROSE_TEXTE);
         boutonConnexion.setAlignmentX(Component.LEFT_ALIGNMENT);
         boutonConnexion.setHorizontalAlignment(SwingConstants.LEFT);
         boutonConnexion.setMaximumSize(new Dimension(Integer.MAX_VALUE, 40));
@@ -329,18 +335,23 @@ public class FenetreAdmin extends JFrame {
         menu.add(boutonConnexion);
         menu.add(Box.createVerticalStrut(8));
 
-        boutonDeconnexion.setIcone(Pictogramme.DECONNEXION, new Color(0xF1948A));
+        boutonDeconnexion.setIcone(Pictogramme.DECONNEXION, Theme.ROUGE);
         boutonDeconnexion.setAlignmentX(Component.LEFT_ALIGNMENT);
         boutonDeconnexion.setHorizontalAlignment(SwingConstants.LEFT);
         boutonDeconnexion.setMaximumSize(new Dimension(Integer.MAX_VALUE, 40));
         boutonDeconnexion.setBorder(BorderFactory.createEmptyBorder(8, 12, 8, 12));
         menu.add(boutonDeconnexion);
-        return menu;
+        JPanel marge = new JPanel(new BorderLayout());   // le menu flotte comme une carte
+        marge.setOpaque(false);
+        marge.setBorder(BorderFactory.createEmptyBorder(14, 14, 14, 0));
+        marge.add(menu);
+        return marge;
     }
 
     private Bouton creerBoutonMenu(String texte, Pictogramme icone) {
-        Bouton b = new Bouton(texte, null, new Color(0x1F2937), Color.WHITE, null);
-        b.setIcone(icone, Color.WHITE);
+        Bouton b = new Bouton(texte, null, Theme.SURFACE, Theme.TEXTE_DOUX, null);
+        b.menu = true;
+        b.setIcone(icone, Theme.TEXTE_DOUX);
         b.setAlignmentX(Component.LEFT_ALIGNMENT);
         b.setHorizontalAlignment(SwingConstants.LEFT);
         b.setMaximumSize(new Dimension(Integer.MAX_VALUE, 42));
@@ -349,23 +360,24 @@ public class FenetreAdmin extends JFrame {
     }
 
     private Bouton creerBoutonPrincipal(String texte, Pictogramme icone) {
-        Bouton b = new Bouton(texte, BLEU, BLEU_SURVOL, Color.WHITE, null);
-        b.setIcone(icone, Color.WHITE);
+        Bouton b = new Bouton(texte, BLEU, BLEU_SURVOL, Theme.ROSE_TEXTE, null);
+        b.principal = true;
+        b.setIcone(icone, Theme.ROSE_TEXTE);
         b.setFont(b.getFont().deriveFont(Font.BOLD));
         return b;
     }
 
     private Bouton creerBoutonSecondaire(String texte, Pictogramme icone) {
-        Bouton b = new Bouton(texte, Color.WHITE, new Color(0xE9EDF2), BLEU_FONCE, BORDURE);
+        Bouton b = new Bouton(texte, Theme.SURFACE, Theme.SURFACE_SURVOL, Theme.TEXTE, Theme.BORDURE_FORTE);
         b.setIcone(icone, BLEU);
         return b;
     }
 
     private void afficherPage(String nom) {
         pagesLayout.show(pages, nom);
-        boutonNavAccueil.setFond("accueil".equals(nom) ? BLEU : null);
-        boutonNavProduits.setFond("produits".equals(nom) ? BLEU : null);
-        boutonNavCommandes.setFond("commandes".equals(nom) ? BLEU : null);
+        boutonNavAccueil.setActif("accueil".equals(nom));
+        boutonNavProduits.setActif("produits".equals(nom));
+        boutonNavCommandes.setActif("commandes".equals(nom));
     }
 
     // ----- accueil -----
@@ -375,40 +387,101 @@ public class FenetreAdmin extends JFrame {
         boite.setLayout(new BoxLayout(boite, BoxLayout.Y_AXIS));
         boite.setOpaque(false);
 
-        JLabel titre = new JLabel("Bienvenue, administrateur");
-        titre.setFont(titre.getFont().deriveFont(Font.BOLD, 28f));
-        titre.setForeground(BLEU_FONCE);
-        JLabel sousTitre = new JLabel("Gérez les produits, les stocks et suivez les commandes de la boutique.");
+        JLabel titre = Theme.titreAccueil("Bienvenue, ", "administrateur", 28f);
+        JLabel sousTitre = new JLabel("Voici l'état de votre boutique en temps réel.");
         sousTitre.setForeground(GRIS);
-        titre.setAlignmentX(Component.LEFT_ALIGNMENT);
-        sousTitre.setAlignmentX(Component.LEFT_ALIGNMENT);
-        boite.add(titre);
-        boite.add(Box.createVerticalStrut(4));
-        boite.add(sousTitre);
+        JPanel entete = new JPanel(new BorderLayout());
+        entete.setOpaque(false);
+        JPanel textes = new JPanel(new GridLayout(2, 1, 0, 2));
+        textes.setOpaque(false);
+        textes.add(titre);
+        textes.add(sousTitre);
+        entete.add(textes, BorderLayout.WEST);
+        JPanel profil = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 8));
+        profil.setOpaque(false);
+        profil.add(piluleDirect);
+        profil.add(new Theme.Avatar("admin", 38));
+        JPanel nomProfil = new JPanel(new GridLayout(2, 1));
+        nomProfil.setOpaque(false);
+        nomProfil.add(Theme.texte("Administrateur", 13f, true, Theme.TEXTE));
+        nomProfil.add(Theme.texte("admin@boutique", 11.5f, false, Theme.TEXTE_PALE));
+        profil.add(nomProfil);
+        entete.add(profil, BorderLayout.EAST);
+        entete.setAlignmentX(Component.LEFT_ALIGNMENT);
+        entete.setMaximumSize(new Dimension(Integer.MAX_VALUE, 64));
+        boite.add(entete);
         boite.add(Box.createVerticalStrut(20));
 
-        boite.add(titreSection("Vue d'ensemble"));
-        boite.add(Box.createVerticalStrut(8));
         boite.add(construireStats());
-        boite.add(Box.createVerticalStrut(20));
-        boite.add(titreSection("Actions rapides"));
-        boite.add(Box.createVerticalStrut(8));
+        boite.add(Box.createVerticalStrut(16));
 
-        JPanel actions = new JPanel(new GridLayout(1, 3, 12, 0));
+        // ligne du milieu : actions rapides + dernières commandes
+        Theme.Carte carteActions = new Theme.Carte(new BorderLayout(0, 12), 20);
+        carteActions.setBorder(BorderFactory.createEmptyBorder(18, 20, 20, 20));
+        JPanel enteteActions = new JPanel(new GridLayout(2, 1, 0, 2));
+        enteteActions.setOpaque(false);
+        JLabel titreActions = Theme.texte("Actions rapides", 15f, true, Theme.TEXTE);
+        titreActions.setIcon(new Theme.Pictogramme(Theme.Pictogramme.ETINCELLE, 15, Theme.ROSE));
+        titreActions.setIconTextGap(8);
+        enteteActions.add(titreActions);
+        enteteActions.add(Theme.texte("Gérez le catalogue et suivez les ventes.", 12.5f, false, Theme.TEXTE_DOUX));
+        carteActions.add(enteteActions, BorderLayout.NORTH);
+        JPanel actions = new JPanel(new GridLayout(3, 1, 0, 10));
         actions.setOpaque(false);
-        actions.setAlignmentX(Component.LEFT_ALIGNMENT);
+        actionNouveau.principal = true;
+        actionNouveau.setIcone(Pictogramme.PLUS, Theme.ROSE_TEXTE);
+        actionNouveau.setForeground(Theme.ROSE_TEXTE);
         for (Bouton b : new Bouton[] { actionNouveau, actionProduits, actionCommandes }) {
-            b.setBorder(BorderFactory.createEmptyBorder(16, 16, 16, 16));
-            b.setFont(b.getFont().deriveFont(Font.BOLD, 14f));
+            b.setBorder(BorderFactory.createEmptyBorder(10, 16, 10, 16));
+            b.setFont(b.getFont().deriveFont(Font.BOLD, 13.5f));
             actions.add(b);
         }
-        actions.setMaximumSize(new Dimension(Integer.MAX_VALUE, 56));
-        boite.add(actions);
+        carteActions.add(actions, BorderLayout.CENTER);
 
-        JPanel accueil = new JPanel(new BorderLayout());
-        accueil.setBackground(FOND);
-        accueil.setBorder(BorderFactory.createEmptyBorder(24, 28, 16, 28));
+        Theme.Carte carteDernieres = new Theme.Carte(new BorderLayout(0, 10), 20);
+        carteDernieres.setBorder(BorderFactory.createEmptyBorder(18, 20, 14, 20));
+        JPanel enteteDernieres = new JPanel(new BorderLayout());
+        enteteDernieres.setOpaque(false);
+        enteteDernieres.add(Theme.texte("Dernières commandes", 15f, true, Theme.TEXTE), BorderLayout.WEST);
+        enteteDernieres.add(new Theme.Pilule("En direct", Theme.ROSE), BorderLayout.EAST);
+        carteDernieres.add(enteteDernieres, BorderLayout.NORTH);
+        listeDernieres.setOpaque(false);
+        listeDernieres.setLayout(new BoxLayout(listeDernieres, BoxLayout.Y_AXIS));
+        carteDernieres.add(listeDernieres, BorderLayout.CENTER);
+        remplirDernieres(new ArrayList<>());
+
+        JPanel milieu = new JPanel(new GridBagLayout());
+        milieu.setOpaque(false);
+        GridBagConstraints g = new GridBagConstraints();
+        g.fill = GridBagConstraints.BOTH;
+        g.weighty = 1;
+        g.weightx = 0.38;
+        g.insets = new Insets(0, 0, 0, 16);
+        milieu.add(carteActions, g);
+        g.weightx = 0.62;
+        g.insets = new Insets(0, 0, 0, 0);
+        milieu.add(carteDernieres, g);
+        milieu.setAlignmentX(Component.LEFT_ALIGNMENT);
+        milieu.setPreferredSize(new Dimension(0, 232));
+        milieu.setMaximumSize(new Dimension(Integer.MAX_VALUE, 232));
+        boite.add(milieu);
+
+        // graphique du stock par produit (prend la place restante)
+        Theme.Carte carteGraphique = new Theme.Carte(new BorderLayout(0, 6), 20);
+        carteGraphique.setBorder(BorderFactory.createEmptyBorder(18, 20, 12, 20));
+        JPanel enteteGraphique = new JPanel(new BorderLayout());
+        enteteGraphique.setOpaque(false);
+        enteteGraphique.add(Theme.texte("Stock par produit", 15f, true, Theme.TEXTE), BorderLayout.WEST);
+        enteteGraphique.add(Theme.texte("Survolez une barre pour la mettre en avant", 12f, false,
+                Theme.TEXTE_PALE), BorderLayout.EAST);
+        carteGraphique.add(enteteGraphique, BorderLayout.NORTH);
+        carteGraphique.add(graphiqueStock, BorderLayout.CENTER);
+
+        JPanel accueil = new JPanel(new BorderLayout(0, 16));
+        accueil.setOpaque(false);
+        accueil.setBorder(BorderFactory.createEmptyBorder(22, 26, 12, 26));
         accueil.add(boite, BorderLayout.NORTH);
+        accueil.add(carteGraphique, BorderLayout.CENTER);
         return accueil;
     }
 
@@ -421,7 +494,7 @@ public class FenetreAdmin extends JFrame {
     }
 
     private JPanel construireStats() {
-        JPanel ligne = new JPanel(new GridLayout(1, 4, 12, 0));
+        JPanel ligne = new JPanel(new GridLayout(1, 4, 16, 0));
         ligne.setOpaque(false);
         ligne.setAlignmentX(Component.LEFT_ALIGNMENT);
         ligne.add(creerStat("Produits", valeurProduits, BLEU));
@@ -433,16 +506,12 @@ public class FenetreAdmin extends JFrame {
     }
 
     private JPanel creerStat(String libelle, JLabel valeur, Color couleur) {
-        JPanel carte = new JPanel(new BorderLayout(0, 2));
-        carte.setBackground(Color.WHITE);
-        carte.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createMatteBorder(0, 4, 0, 0, couleur),
-                BorderFactory.createCompoundBorder(
-                        BorderFactory.createMatteBorder(1, 0, 1, 1, BORDURE),
-                        BorderFactory.createEmptyBorder(10, 14, 10, 14))));
-        JLabel nom = new JLabel(libelle);
+        Theme.Carte carte = new Theme.Carte(new BorderLayout(0, 8), 20);
+        carte.setBorder(BorderFactory.createEmptyBorder(16, 20, 16, 20));
+        JLabel nom = new JLabel(libelle, new Theme.Puce(couleur), SwingConstants.LEFT);
+        nom.setIconTextGap(8);
         nom.setForeground(GRIS);
-        valeur.setFont(valeur.getFont().deriveFont(Font.BOLD, 26f));
+        valeur.setFont(valeur.getFont().deriveFont(Font.BOLD, 30f));
         valeur.setForeground(BLEU_FONCE);
         carte.add(nom, BorderLayout.NORTH);
         carte.add(valeur, BorderLayout.CENTER);
@@ -453,8 +522,8 @@ public class FenetreAdmin extends JFrame {
 
     private JPanel construireOngletProduits() {
         JPanel panneau = new JPanel(new BorderLayout(0, 10));
-        panneau.setBorder(BorderFactory.createEmptyBorder(20, 24, 12, 24));
-        panneau.setBackground(FOND);
+        panneau.setBorder(BorderFactory.createEmptyBorder(22, 26, 12, 26));
+        panneau.setOpaque(false);
 
         JPanel haut = new JPanel(new BorderLayout(12, 0));
         haut.setOpaque(false);
@@ -480,8 +549,8 @@ public class FenetreAdmin extends JFrame {
 
     private JPanel construireOngletCommandes() {
         JPanel panneau = new JPanel(new BorderLayout(0, 10));
-        panneau.setBorder(BorderFactory.createEmptyBorder(20, 24, 12, 24));
-        panneau.setBackground(FOND);
+        panneau.setBorder(BorderFactory.createEmptyBorder(22, 26, 12, 26));
+        panneau.setOpaque(false);
 
         JPanel haut = new JPanel(new BorderLayout(12, 0));
         haut.setOpaque(false);
@@ -502,7 +571,7 @@ public class FenetreAdmin extends JFrame {
         JPanel p = new JPanel(new BorderLayout(0, 10));
         p.setOpaque(false);
         JLabel l = new JLabel(titre);
-        l.setFont(l.getFont().deriveFont(Font.BOLD, 22f));
+        l.setFont(l.getFont().deriveFont(Font.BOLD, 26f));
         l.setForeground(BLEU_FONCE);
         p.add(l, BorderLayout.NORTH);
         p.add(barreOutils, BorderLayout.CENTER);
@@ -511,23 +580,11 @@ public class FenetreAdmin extends JFrame {
 
     /** Champ de recherche avec une loupe à gauche. */
     private JPanel creerChampRecherche(JTextField champ) {
-        JPanel p = new JPanel(new BorderLayout(8, 0));
-        p.setBackground(Color.WHITE);
-        p.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(BORDURE),
-                BorderFactory.createEmptyBorder(5, 10, 5, 10)));
-        champ.setBorder(null);
-        champ.setOpaque(false);
-        p.add(new JLabel(new Icone(Pictogramme.RECHERCHE, 16, GRIS)), BorderLayout.WEST);
-        p.add(champ, BorderLayout.CENTER);
-        return p;
+        return Theme.enveloppeRecherche(champ, 300);
     }
 
     private JScrollPane envelopperTable(JTable table) {
-        JScrollPane defilement = new JScrollPane(table);
-        defilement.setBorder(BorderFactory.createLineBorder(BORDURE));
-        defilement.getViewport().setBackground(Color.WHITE);
-        return defilement;
+        return Theme.defilant(table, true);
     }
 
     // =====================================================================
@@ -590,6 +647,15 @@ public class FenetreAdmin extends JFrame {
                 edition ? Pictogramme.MODIFIER : Pictogramme.PLUS, formulaire, ok, annuler);
 
         ok.addActionListener(e -> {
+            // valide la saisie en cours dans les champs numériques (sinon un nombre tapé
+            // puis un clic direct sur le bouton gardait l'ancienne valeur)
+            try {
+                champPrix.commitEdit();
+                champStock.commitEdit();
+            } catch (java.text.ParseException ex) {
+                erreur("Valeur numérique invalide.");
+                return;
+            }
             final String nom = champNom.getText().trim();
             final int prix = (Integer) champPrix.getValue();
             final int stock = (Integer) champStock.getValue();
@@ -641,9 +707,10 @@ public class FenetreAdmin extends JFrame {
         final JDialog d = new JDialog(this, titre, true);
         d.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
         d.setLayout(new BorderLayout());
+        d.getContentPane().setBackground(FOND);
 
         JPanel entete = new JPanel(new BorderLayout(12, 0));
-        entete.setBackground(Color.WHITE);
+        entete.setBackground(Theme.CARTE_HAUT);
         entete.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createMatteBorder(0, 0, 1, 0, BORDURE),
                 BorderFactory.createEmptyBorder(14, 20, 14, 20)));
@@ -734,23 +801,23 @@ public class FenetreAdmin extends JFrame {
     }
 
     private void configurerTable(JTable table, TableRowSorter<DefaultTableModel> tri) {
+        Theme.stylerTable(table);
         table.setFont(table.getFont().deriveFont(13.5f));
-        table.setRowHeight(32);
+        table.setRowHeight(44);
         table.setShowVerticalLines(false);
         table.setGridColor(BORDURE);
         table.setIntercellSpacing(new Dimension(0, 1));
         table.setFillsViewportHeight(true);
         table.setRowSorter(tri);
-        table.setSelectionBackground(new Color(0xCFE1F7));
-        table.setSelectionForeground(Color.BLACK);
+        table.setSelectionBackground(new Color(0x3A2537));
+        table.setSelectionForeground(Theme.TEXTE);
         table.setDefaultRenderer(Object.class, new RenduCellule());
         table.setDefaultRenderer(Integer.class, new RenduCellule());
         table.setDefaultRenderer(String.class, new RenduCellule());
 
         JTableHeader entete = table.getTableHeader();
         entete.setReorderingAllowed(false);
-        entete.setPreferredSize(new Dimension(0, 34));
-        entete.setDefaultRenderer(new RenduEntete(entete.getDefaultRenderer()));
+        entete.setPreferredSize(new Dimension(0, 42));   // style d'en-tête : Theme.stylerEntete
     }
 
     private void ajouterEcouteurRecherche(JTextField champ, Runnable filtrer) {
@@ -817,11 +884,11 @@ public class FenetreAdmin extends JFrame {
             Object affiche = formate ? FORMAT_NOMBRE.format(valeur) : valeur;
             super.getTableCellRendererComponent(table, affiche, selectionne, false, ligne, colonne);
             setHorizontalAlignment(nombre ? SwingConstants.RIGHT : SwingConstants.LEFT);
-            setBorder(BorderFactory.createEmptyBorder(0, 10, 0, 10));
+            setBorder(BorderFactory.createEmptyBorder(0, 18, 0, 18));
             setFont(table.getFont());
             if (!selectionne) {
-                setBackground(ligne % 2 == 0 ? Color.WHITE : LIGNE_PAIRE);
-                setForeground(Color.BLACK);
+                setBackground(ligne % 2 == 0 ? FOND : LIGNE_PAIRE);
+                setForeground(colonne == 0 ? Theme.TEXTE_DOUX : Theme.TEXTE);
                 if (nombre && "Stock".equals(colonneNom)) {
                     int stock = (Integer) valeur;
                     if (stock == 0) {
@@ -875,7 +942,21 @@ public class FenetreAdmin extends JFrame {
      */
     private static class Bouton extends JButton {
         private static final long serialVersionUID = 1L;
-        private static final Color FOND_DESACTIVE = new Color(0xE5E7EB);
+        private static final Color FOND_DESACTIVE = Theme.SURFACE;
+        boolean principal;   // pilule rose en dégradé
+        boolean menu;        // ligne du menu latéral
+        private boolean actif;
+
+        void setActif(boolean a) {
+            actif = a;
+            setForeground(a ? Theme.TEXTE : Theme.TEXTE_DOUX);
+            setFont(getFont().deriveFont(a ? Font.BOLD : Font.PLAIN));
+            Icon i = getIcon();
+            if (i instanceof Icone) {
+                setIcon(new Icone(((Icone) i).type, 18, a ? Theme.ROSE : Theme.TEXTE_DOUX));
+            }
+            repaint();
+        }
 
         private Color fond;
         private final Color survol;
@@ -903,7 +984,7 @@ public class FenetreAdmin extends JFrame {
                 return; // bouton sans icône
             }
             setIcon(new Icone(type, 18, couleur));
-            setDisabledIcon(new Icone(type, 18, new Color(0x9CA3AF)));
+            setDisabledIcon(new Icone(type, 18, Theme.TEXTE_PALE));
         }
 
         void setFond(Color nouveau) {
@@ -913,28 +994,46 @@ public class FenetreAdmin extends JFrame {
 
         @Override
         protected void paintComponent(Graphics g) {
-            Graphics2D g2 = (Graphics2D) g.create();
-            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            Color c;
-            if (!isEnabled()) {
-                c = fond == null ? null : FOND_DESACTIVE;
-            } else if (getModel().isRollover() || getModel().isPressed()) {
-                // bouton "transparent" (menu) : on garde sa couleur s'il est actif, sinon
-                // survol
-                c = transparent ? (fond != null ? fond : survol) : survol;
+            Graphics2D g2 = Theme.lisse(g);
+            int w = getWidth();
+            int h = getHeight();
+            boolean survole = isEnabled() && (getModel().isRollover() || getModel().isPressed());
+            float rayon = menu ? 14 : h;   // pilule, ou coins doux pour le menu
+            RoundRectangle2D forme = new RoundRectangle2D.Float(0.5f, 0.5f, w - 1.5f, h - 1.5f, rayon, rayon);
+            if (menu) {
+                if (actif) {
+                    g2.setPaint(new java.awt.GradientPaint(0, 0, Theme.MAUVE_CLAIR, w, 0, Theme.MAUVE));
+                    g2.fill(forme);
+                    g2.setColor(Theme.alpha(Theme.ROSE, 70));
+                    g2.draw(forme);
+                } else if (survole) {
+                    g2.setColor(Theme.SURFACE);
+                    g2.fill(forme);
+                }
+            } else if (principal && isEnabled()) {
+                g2.setPaint(new java.awt.GradientPaint(0, 0, survole ? Theme.ROSE : Theme.ROSE_FONCE, w, h,
+                        survole ? new Color(0xF6C9E2) : Theme.ROSE));
+                g2.fill(forme);
             } else {
-                c = fond;
-            }
-            if (c != null) {
-                g2.setColor(c);
-                g2.fill(new RoundRectangle2D.Float(0, 0, getWidth() - 1, getHeight() - 1, 10, 10));
-            }
-            if (bordure != null) {
-                g2.setColor(bordure);
-                g2.draw(new RoundRectangle2D.Float(0, 0, getWidth() - 1, getHeight() - 1, 10, 10));
+                Color c;
+                if (!isEnabled()) {
+                    c = fond == null ? null : FOND_DESACTIVE;
+                } else if (survole) {
+                    c = transparent ? (fond != null ? fond : survol) : survol;
+                } else {
+                    c = fond;
+                }
+                if (c != null) {
+                    g2.setColor(c);
+                    g2.fill(forme);
+                }
+                if (bordure != null) {
+                    g2.setColor(bordure);
+                    g2.draw(forme);
+                }
             }
             g2.dispose();
-            super.paintComponent(g);
+            super.paintComponent(g);   // texte désactivé : couleur Button.disabledText du thème
         }
     }
 
@@ -955,7 +1054,7 @@ public class FenetreAdmin extends JFrame {
                 Graphics2D g2 = (Graphics2D) g.create();
                 g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,
                         RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-                g2.setColor(new Color(0x9CA3AF));
+                g2.setColor(Theme.TEXTE_PALE);
                 g2.setFont(getFont());
                 java.awt.FontMetrics fm = g2.getFontMetrics();
                 g2.drawString(indice, getInsets().left, (getHeight() - fm.getHeight()) / 2 + fm.getAscent());
@@ -971,7 +1070,7 @@ public class FenetreAdmin extends JFrame {
 
     /** Icônes dessinées en code (aucun fichier image nécessaire). */
     private static class Icone implements Icon {
-        private final Pictogramme type;
+        final Pictogramme type;
         private final int taille;
         private final Color couleur;
 
@@ -1109,7 +1208,12 @@ public class FenetreAdmin extends JFrame {
             remplirProduits(produits);
             remplirCommandes(commandes);
             definirConnexion(true);
+            remplirCommandes(commandes);
             succes("Connecté en tant que " + NOM_ADMIN + " à " + hote + ":" + port + ".");
+            ecouteur.demarrer(hote, port, NOM_ADMIN, this::surEvenement, actif -> {
+                enDirect = actif && connecte;
+                mettreAJourSignal();
+            });
         }, () -> {
             definirConnexion(false);
             erreur("Non connecté : impossible de joindre le serveur " + hote + ":" + port + ".");
@@ -1160,6 +1264,59 @@ public class FenetreAdmin extends JFrame {
             activerActions(connecte);
             succes("Liste des commandes actualisée.");
         }, () -> activerActions(connecte));
+    }
+
+    // =====================================================================
+    // Mises à jour en direct (Membre 6)
+    // =====================================================================
+
+    /** Appelé dans le thread Swing pour chaque annonce EVT;... du serveur. */
+    private void surEvenement(String ligne) {
+        String[] c = ligne.split(";", -1);
+        if (c.length >= 4 && c[1].equals("AJOUT")) {
+            try {   // EVT;AJOUT;idProduit;nom;prix;stock : nom connu tout de suite
+                nomsProduits.put(Integer.parseInt(c[2]), c[3]);
+            } catch (NumberFormatException e) {
+                return;
+            }
+        }
+        if (c.length >= 7 && c[1].equals("COMMANDE")) {
+            // EVT;COMMANDE;idCommande;client;idProduit;quantite;stockRestant
+            try {
+                String nom = nomsProduits.getOrDefault(Integer.parseInt(c[4]), "produit " + c[4]);
+                direct("Nouvelle commande n°" + c[2] + " : " + c[3] + ", " + c[5] + " × " + nom
+                        + " (stock restant : " + c[6] + ")");
+            } catch (NumberFormatException e) {
+                return;
+            }
+        }
+        // AJOUT et STOCK : les listes se mettent simplement à jour
+        if (rafraichissementDirect == null) {
+            // une rafale d'annonces (ex. 20 achats simultanés) ne déclenche qu'un rechargement
+            rafraichissementDirect = new Timer(300, e -> rechargerEnSilence());
+            rafraichissementDirect.setRepeats(false);
+        }
+        rafraichissementDirect.restart();
+    }
+
+    private void rechargerEnSilence() {
+        if (!connecte) {
+            return;
+        }
+        executer(() -> new Object[] { reseau.lister(), reseau.toutesCommandes() }, resultat -> {
+            @SuppressWarnings("unchecked")
+            List<Produit> produits = (List<Produit>) resultat[0];
+            @SuppressWarnings("unchecked")
+            List<Commande> commandes = (List<Commande>) resultat[1];
+            remplirProduits(produits);
+            remplirCommandes(commandes);
+        }, () -> { });
+    }
+
+    private void direct(String message) {
+        etat.setForeground(Theme.ROSE);
+        etat.setIcon(new Icone(Pictogramme.SIGNAL, 14, Theme.ROSE));
+        etat.setText(" " + message);
     }
 
     // =====================================================================
@@ -1225,6 +1382,13 @@ public class FenetreAdmin extends JFrame {
         valeurProduits.setText(String.valueOf(produits.size()));
         valeurStock.setText(FORMAT_NOMBRE.format(stockTotal));
         valeurFaible.setText(String.valueOf(enAlerte));
+        List<String> noms = new ArrayList<>();
+        List<Integer> stocks = new ArrayList<>();
+        for (Produit p : produits) {
+            noms.add(p.getNom());
+            stocks.add(p.getStock());
+        }
+        graphiqueStock.setDonnees(noms, stocks, SEUIL_STOCK_FAIBLE, "seuil stock faible (" + SEUIL_STOCK_FAIBLE + ")");
         selectionnerProduit(idAConserver);
     }
 
@@ -1239,8 +1403,50 @@ public class FenetreAdmin extends JFrame {
             unites += c.getQuantite();
         }
         valeurCommandes.setText(String.valueOf(commandes.size()));
+        remplirDernieres(commandes);
         resumeCommandes.setText(commandes.size() + " commande(s)  |  " + FORMAT_NOMBRE.format(unites)
                 + " unité(s) commandée(s)");
+    }
+
+    /** Carte « Dernières commandes » de l'accueil : les 3 plus récentes. */
+    private void remplirDernieres(List<Commande> commandes) {
+        listeDernieres.removeAll();
+        if (commandes.isEmpty()) {
+            JLabel vide = Theme.texte(connecte ? "Aucune commande pour l'instant."
+                    : "Connectez-vous pour voir les commandes.", 13f, false, Theme.TEXTE_PALE);
+            vide.setBorder(BorderFactory.createEmptyBorder(24, 0, 0, 0));
+            listeDernieres.add(vide);
+        }
+        int debut = Math.max(0, commandes.size() - 3);
+        for (int i = commandes.size() - 1; i >= debut; i--) {
+            Commande c = commandes.get(i);
+            JPanel ligne = new JPanel(new BorderLayout(12, 0));
+            ligne.setOpaque(false);
+            ligne.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createMatteBorder(i == commandes.size() - 1 ? 0 : 1, 0, 0, 0, Theme.BORDURE),
+                    BorderFactory.createEmptyBorder(7, 0, 7, 0)));
+            ligne.add(new Theme.Avatar(c.getClient(), 30), BorderLayout.WEST);
+            JPanel textes = new JPanel(new GridLayout(2, 1));
+            textes.setOpaque(false);
+            textes.add(Theme.texte(c.getClient(), 13f, true, Theme.TEXTE));
+            textes.add(Theme.texte("Commande n°" + c.getId(), 11.5f, false, Theme.TEXTE_PALE));
+            ligne.add(textes, BorderLayout.CENTER);
+            String nom = nomsProduits.getOrDefault(c.getIdProduit(), "Produit " + c.getIdProduit());
+            JPanel droite = new JPanel(new GridLayout(2, 1));
+            droite.setOpaque(false);
+            JLabel qte = Theme.texte(c.getQuantite() + " ×", 13f, true, Theme.ROSE);
+            qte.setHorizontalAlignment(SwingConstants.RIGHT);
+            JLabel produit = Theme.texte(nom, 11.5f, false, Theme.TEXTE_DOUX);
+            produit.setHorizontalAlignment(SwingConstants.RIGHT);
+            droite.add(qte);
+            droite.add(produit);
+            ligne.add(droite, BorderLayout.EAST);
+            ligne.setAlignmentX(Component.LEFT_ALIGNMENT);
+            ligne.setMaximumSize(new Dimension(Integer.MAX_VALUE, 46));
+            listeDernieres.add(ligne);
+        }
+        listeDernieres.revalidate();
+        listeDernieres.repaint();
     }
 
     private int indexModeleProduit(int id) {
@@ -1284,9 +1490,12 @@ public class FenetreAdmin extends JFrame {
     private void mettreAJourSignal() {
         Color c = connecte ? VERT : ROUGE;
         signal.setIcon(new Icone(Pictogramme.SIGNAL, 20, c));
-        signal.setToolTipText(connecte
-                ? "Connecté au serveur (cliquer pour vérifier)"
-                : "Non connecté au serveur (cliquer pour vérifier)");
+        signal.setToolTipText(!connecte
+                ? "Non connecté au serveur (cliquer pour vérifier)"
+                : enDirect ? "Connecté, mises à jour en direct (cliquer pour vérifier)"
+                        : "Connecté, sans mises à jour en direct (cliquer pour vérifier)");
+        piluleDirect.setText(!connecte ? "Hors ligne" : enDirect ? "● En direct" : "Connecté");
+        piluleDirect.setCouleur(!connecte ? Theme.TEXTE_PALE : enDirect ? Theme.VERT : Theme.ORANGE);
     }
 
     /**
@@ -1319,6 +1528,10 @@ public class FenetreAdmin extends JFrame {
 
     private void definirConnexion(boolean actif) {
         connecte = actif;
+        if (!actif) {
+            ecouteur.arreter();
+            enDirect = false;
+        }
         mettreAJourSignal();
         puce.setForeground(actif ? new Color(0x4CD08A) : new Color(0xE57373));
         texteConnexion.setText(actif ? "Connecté" : "Hors ligne");

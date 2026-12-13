@@ -26,6 +26,9 @@ public class GestionClient implements Runnable {
     private final Socket socket;
     private final GestionStock stock;
     private final Persistance persistance;   // null = pas de sauvegarde (tests)
+    private final Diffuseur diffuseur;       // null = pas de diffusion en direct (tests)
+    private BufferedWriter sortieCourante;   // pour ECOUTER : la connexion reçoit les annonces
+    private boolean ecoute = false;
     private String nomClient;   // null tant que CONNECTER n'a pas été reçu
 
     public GestionClient(Socket socket, GestionStock stock) {
@@ -34,9 +37,15 @@ public class GestionClient implements Runnable {
 
     /** Membre 6 : avec une Persistance, chaque modification réussie est sauvegardée. */
     public GestionClient(Socket socket, GestionStock stock, Persistance persistance) {
+        this(socket, stock, persistance, null);
+    }
+
+    /** Membre 6 : avec un Diffuseur, chaque modification est annoncée aux fenêtres à l'écoute. */
+    public GestionClient(Socket socket, GestionStock stock, Persistance persistance, Diffuseur diffuseur) {
         this.socket = socket;
         this.stock = stock;
         this.persistance = persistance;
+        this.diffuseur = diffuseur;
     }
 
     @Override
@@ -47,6 +56,7 @@ public class GestionClient implements Runnable {
              BufferedWriter sortie = new BufferedWriter(
                      new OutputStreamWriter(s.getOutputStream(), StandardCharsets.UTF_8))) {
 
+            sortieCourante = sortie;
             String ligne;
             while ((ligne = entree.readLine()) != null) {
                 List<String> reponse = traiter(ligne);
@@ -55,13 +65,19 @@ public class GestionClient implements Runnable {
                 for (String l : reponse) {
                     sb.append(l).append('\n');
                 }
-                sortie.write(sb.toString());
-                sortie.flush();
+                synchronized (sortie) {   // le Diffuseur écrit aussi sur cette sortie
+                    sortie.write(sb.toString());
+                    sortie.flush();
+                }
             }
         } catch (IOException e) {
             // client fermé brutalement : on termine seulement ce thread
             System.out.println("Client " + (nomClient == null ? "inconnu" : nomClient)
                     + " déconnecté (" + e.getMessage() + ")");
+        } finally {
+            if (ecoute && diffuseur != null) {
+                diffuseur.desabonner(sortieCourante);
+            }
         }
         System.out.println("Fin de la session de " + (nomClient == null ? "inconnu" : nomClient));
     }
@@ -113,6 +129,10 @@ public class GestionClient implements Runnable {
                     exigerAdmin();
                     return modifierStock(champs);
                 }
+                case "ECOUTER" -> {
+                    verifierChamps(champs, 1);
+                    return ecouter();
+                }
                 case "TOUTES_COMMANDES" -> {
                     verifierChamps(champs, 1);
                     exigerAdmin();
@@ -162,6 +182,8 @@ public class GestionClient implements Runnable {
         int quantite = entier(champs[2]);
         int idCommande = stock.commander(nomClient, idProduit, quantite);
         sauvegarder();
+        annoncer("EVT;COMMANDE;" + idCommande + ";" + nomClient + ";" + idProduit + ";" + quantite
+                + ";" + stockDe(idProduit));
         return reponse("OK;" + idCommande);
     }
 
@@ -174,6 +196,7 @@ public class GestionClient implements Runnable {
         int quantite = entier(champs[3]);
         int idProduit = stock.ajouter(nom, prix, quantite);
         sauvegarder();
+        annoncer("EVT;AJOUT;" + idProduit + ";" + nom + ";" + prix + ";" + quantite);
         return reponse("OK;" + idProduit);
     }
 
@@ -182,6 +205,7 @@ public class GestionClient implements Runnable {
         int nouveauStock = entier(champs[2]);
         stock.modifierStock(idProduit, nouveauStock);
         sauvegarder();
+        annoncer("EVT;STOCK;" + idProduit + ";" + nouveauStock);
         return reponse("OK");
     }
 
@@ -193,6 +217,39 @@ public class GestionClient implements Runnable {
         }
         lignes.add("FIN");
         return lignes;
+    }
+
+    /**
+     * Membre 6 : cette connexion devient une connexion d'écoute.
+     * Elle reçoit ensuite les lignes EVT;... envoyées par le Diffuseur.
+     */
+    private List<String> ecouter() {
+        if (diffuseur == null || sortieCourante == null) {
+            return erreur("Diffusion indisponible");
+        }
+        if (!ecoute) {
+            diffuseur.abonner(sortieCourante);
+            ecoute = true;
+            System.out.println(nomClient + " écoute les mises à jour ("
+                    + diffuseur.nombreAbonnes() + " fenêtre(s) à l'écoute)");
+        }
+        return reponse("OK");
+    }
+
+    /** Membre 6 : annonce une modification à toutes les fenêtres à l'écoute. */
+    private void annoncer(String ligne) {
+        if (diffuseur != null) {
+            diffuseur.diffuser(ligne);
+        }
+    }
+
+    private int stockDe(int idProduit) {
+        for (Produit p : stock.lister()) {
+            if (p.getId() == idProduit) {
+                return p.getStock();
+            }
+        }
+        return 0;
     }
 
     // ---------- vérifications et utilitaires ----------

@@ -21,6 +21,7 @@ public class Serveur {
 
     private final GestionStock stock;
     private final Persistance persistance;   // null = pas de sauvegarde
+    private final Diffuseur diffuseur = new Diffuseur();   // Membre 6 : mises à jour en direct
 
     public Serveur(GestionStock stock) {
         this(stock, null);
@@ -50,7 +51,7 @@ public class Serveur {
                 try {
                     Socket socket = serveur.accept();
                     System.out.println("Connexion de " + socket.getRemoteSocketAddress());
-                    pool.submit(new GestionClient(socket, stock, persistance));
+                    pool.submit(new GestionClient(socket, stock, persistance, diffuseur));
                 } catch (IOException e) {
                     // une connexion ratée ne doit pas arrêter le serveur
                     if (serveur.isClosed()) {

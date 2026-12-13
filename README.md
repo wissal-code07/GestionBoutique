@@ -13,9 +13,11 @@ Le nom `admin` donne les droits administrateur (non sécurisé, voulu).
 src/boutique/
 ├── modele/        Produit, Commande, GestionStock      (Membre 1)
 ├── serveur/       Serveur, GestionClient               (Membre 2)
+│                  Diffuseur (mises à jour en direct)   (Membre 6)
 ├── client/        ClientReseau, ErreurServeurException (Membre 3)
 │                  FenetreClient                        (Membre 4)
 │                  FenetreAdmin                         (Membre 5)
+│                  EcouteurServeur, Theme               (Membre 6)
 ├── persistance/   Persistance                          (Membre 6)
 └── test/          TestConcurrence, TestConcurrenceReseau,
                    TestPersistance                      (Membre 6)
@@ -58,9 +60,23 @@ Une ligne de texte UTF-8 par message, sur TCP, port 5000. Champs séparés par `
 | `AJOUTER;nom;prix;stock` | Admin | `OK;idProduit` |
 | `STOCK;idProduit;nouveauStock` | Admin | `OK` |
 | `TOUTES_COMMANDES` | Admin | lignes `COMMANDE`, puis `FIN` |
+| `ECOUTER` | Tous | `OK`, puis les annonces `EVT;...` au fil de l'eau |
 
 Toute requête refusée reçoit une seule ligne `ERREUR;message` : produit inconnu,
 stock insuffisant, valeur invalide, droits insuffisants ou client non connecté.
+
+### Mises à jour en direct
+
+Chaque fenêtre ouvre une deuxième connexion (`EcouteurServeur`) : `CONNECTER;nom` puis `ECOUTER`.
+Le serveur (`Diffuseur`) y envoie une ligne à chaque modification réussie, à toutes les fenêtres :
+
+| Annonce | Quand |
+|---|---|
+| `EVT;COMMANDE;idCommande;client;idProduit;quantite;stockRestant` | après un `COMMANDER` |
+| `EVT;AJOUT;idProduit;nom;prix;stock` | après un `AJOUTER` |
+| `EVT;STOCK;idProduit;nouveauStock` | après un `STOCK` |
+
+Les fenêtres rechargent alors leurs données toutes seules (plus besoin de cliquer sur « Actualiser »).
 
 Exemple (C = client, S = serveur) :
 
