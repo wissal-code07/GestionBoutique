@@ -81,6 +81,21 @@ public class GestionStock {
     produit.setStock(nouveauStock);
 }
 
-    // TODO Membres 1 et 6 : se mettre d'accord au jour 1 sur la façon dont Persistance
-    // remet en mémoire les produits et commandes lus dans les fichiers (avec leurs ids).
+    /**
+     * Remet en mémoire un produit relu par Persistance, en gardant son id.
+     * Le prochain id attribué par ajouter() sera toujours plus grand que tous les ids relus.
+     */
+    public void restaurerProduit(Produit produit) {
+        produits.put(produit.getId(), produit);
+        prochainIdProduit.accumulateAndGet(produit.getId() + 1, Math::max);
+    }
+
+    /**
+     * Remet en mémoire une commande relue par Persistance, en gardant son id.
+     * Le prochain id attribué par commander() sera toujours plus grand que tous les ids relus.
+     */
+    public void restaurerCommande(Commande commande) {
+        commandes.add(commande);
+        prochainIdCommande.accumulateAndGet(commande.getId() + 1, Math::max);
+    }
 }
