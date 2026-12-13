@@ -17,7 +17,8 @@ src/boutique/
 │                  FenetreClient                        (Membre 4)
 │                  FenetreAdmin                         (Membre 5)
 ├── persistance/   Persistance                          (Membre 6)
-└── test/          TestConcurrence                      (Membre 6)
+└── test/          TestConcurrence, TestConcurrenceReseau,
+                   TestPersistance                      (Membre 6)
 ```
 
 Chacun ne modifie que ses propres fichiers. Les signatures des méthodes sont fixées :
@@ -33,6 +34,8 @@ java -cp out boutique.serveur.Serveur
 java -cp out boutique.client.FenetreClient
 java -cp out boutique.client.FenetreAdmin
 java -cp out boutique.test.TestConcurrence
+java -cp out boutique.test.TestPersistance
+java -cp out boutique.test.TestConcurrenceReseau   # serveur lancé avant
 ```
 
 Sous Windows (PowerShell), pour compiler :

@@ -1,6 +1,7 @@
 package boutique.serveur;
 
 import boutique.modele.GestionStock;
+import boutique.persistance.Persistance;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
@@ -19,9 +20,16 @@ public class Serveur {
     public static final int PORT = 5000;
 
     private final GestionStock stock;
+    private final Persistance persistance;   // null = pas de sauvegarde
 
     public Serveur(GestionStock stock) {
+        this(stock, null);
+    }
+
+    /** Membre 6 : serveur qui sauvegarde chaque modification avec cette Persistance. */
+    public Serveur(GestionStock stock, Persistance persistance) {
         this.stock = stock;
+        this.persistance = persistance;
     }
 
     /**
@@ -42,7 +50,7 @@ public class Serveur {
                 try {
                     Socket socket = serveur.accept();
                     System.out.println("Connexion de " + socket.getRemoteSocketAddress());
-                    pool.submit(new GestionClient(socket, stock));
+                    pool.submit(new GestionClient(socket, stock, persistance));
                 } catch (IOException e) {
                     // une connexion ratée ne doit pas arrêter le serveur
                     if (serveur.isClosed()) {
@@ -61,7 +69,27 @@ public class Serveur {
 
     public static void main(String[] args) {
         GestionStock stock = new GestionStock();
-        // TODO Membre 6 : charger les données sauvegardées avant de démarrer
-        new Serveur(stock).demarrer(PORT);
+        Persistance persistance = new Persistance();
+
+        // Membre 6 : relire les données sauvegardées avant d'accepter des clients
+        try {
+            persistance.charger(stock);
+        } catch (IOException e) {
+            System.err.println("Lecture des fichiers impossible, démarrage avec une boutique vide : "
+                    + e.getMessage());
+        }
+
+        // Sécurité : dernière sauvegarde à l'arrêt normal (Ctrl+C).
+        // Ne suffit pas seule (le bouton Stop d'un IDE tue le programme), d'où la sauvegarde
+        // après chaque modification dans GestionClient.
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            try {
+                persistance.sauvegarder(stock);
+            } catch (IOException e) {
+                System.err.println("Sauvegarde à l'arrêt impossible : " + e.getMessage());
+            }
+        }));
+
+        new Serveur(stock, persistance).demarrer(PORT);
     }
 }

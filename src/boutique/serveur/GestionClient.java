@@ -3,6 +3,7 @@ package boutique.serveur;
 import boutique.modele.Commande;
 import boutique.modele.GestionStock;
 import boutique.modele.Produit;
+import boutique.persistance.Persistance;
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
 import java.io.IOException;
@@ -24,11 +25,18 @@ public class GestionClient implements Runnable {
 
     private final Socket socket;
     private final GestionStock stock;
+    private final Persistance persistance;   // null = pas de sauvegarde (tests)
     private String nomClient;   // null tant que CONNECTER n'a pas été reçu
 
     public GestionClient(Socket socket, GestionStock stock) {
+        this(socket, stock, null);
+    }
+
+    /** Membre 6 : avec une Persistance, chaque modification réussie est sauvegardée. */
+    public GestionClient(Socket socket, GestionStock stock, Persistance persistance) {
         this.socket = socket;
         this.stock = stock;
+        this.persistance = persistance;
     }
 
     @Override
@@ -153,6 +161,7 @@ public class GestionClient implements Runnable {
         int idProduit = entier(champs[1]);
         int quantite = entier(champs[2]);
         int idCommande = stock.commander(nomClient, idProduit, quantite);
+        sauvegarder();
         return reponse("OK;" + idCommande);
     }
 
@@ -164,6 +173,7 @@ public class GestionClient implements Runnable {
         int prix = entier(champs[2]);
         int quantite = entier(champs[3]);
         int idProduit = stock.ajouter(nom, prix, quantite);
+        sauvegarder();
         return reponse("OK;" + idProduit);
     }
 
@@ -171,6 +181,7 @@ public class GestionClient implements Runnable {
         int idProduit = entier(champs[1]);
         int nouveauStock = entier(champs[2]);
         stock.modifierStock(idProduit, nouveauStock);
+        sauvegarder();
         return reponse("OK");
     }
 
@@ -185,6 +196,22 @@ public class GestionClient implements Runnable {
     }
 
     // ---------- vérifications et utilitaires ----------
+
+    /**
+     * Membre 6 : écrit les fichiers après une modification réussie.
+     * Un échec d'écriture est signalé côté serveur mais n'annule pas la requête :
+     * la modification est déjà faite en mémoire et sera réécrite à la prochaine sauvegarde.
+     */
+    private void sauvegarder() {
+        if (persistance == null) {
+            return;
+        }
+        try {
+            persistance.sauvegarder(stock);
+        } catch (IOException e) {
+            System.err.println("Sauvegarde impossible : " + e.getMessage());
+        }
+    }
 
     /** Le nom "admin" donne les droits administrateur (non sécurisé, voulu par le dossier). */
     private boolean estAdmin() {
