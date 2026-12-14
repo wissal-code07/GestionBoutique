@@ -162,13 +162,18 @@ public class FenetreAdmin extends JFrame {
 
     // ----- commandes -----
     private final DefaultTableModel modeleCommandes = creerModele(
-            new String[] { "N° commande", "Client", "Produit", "Quantité" },
-            new Class<?>[] { Integer.class, String.class, String.class, Integer.class });
+            new String[] { "N° commande", "Client", "Produit", "Quantité", "État" },
+            new Class<?>[] { Integer.class, String.class, String.class, Integer.class, String.class });
     private final JTable tableCommandes = new JTable(modeleCommandes);
     private final TableRowSorter<DefaultTableModel> triCommandes = new TableRowSorter<>(modeleCommandes);
     private final JTextField rechercheCommande = new ChampIndice("Rechercher une commande...", 18);
     private final JLabel resumeCommandes = new JLabel(" ");
     private final Bouton boutonActualiserCommandes = creerBoutonSecondaire("Actualiser", Pictogramme.ACTUALISER);
+
+    private final Bouton boutonConfirmer = creerBoutonPrincipal("Confirmer", Pictogramme.VALIDER);
+    private final Bouton boutonLivrer = creerBoutonSecondaire("Livrer", Pictogramme.VALIDER);
+    private final Bouton boutonAnnuler = creerBoutonSecondaire("Annuler la commande", Pictogramme.MODIFIER);
+    private final Map<Integer, Commande.Statut> statutsCommandes = new HashMap<>();
 
     // ----- barre d'état -----
     private final JLabel etat = new JLabel(" ");
@@ -211,7 +216,7 @@ public class FenetreAdmin extends JFrame {
         configurerTable(tableCommandes, triCommandes);
         ajouterEcouteurRecherche(rechercheProduit, () -> triProduits.setRowFilter(texteFiltre(rechercheProduit, 1)));
         ajouterEcouteurRecherche(rechercheCommande,
-                () -> triCommandes.setRowFilter(texteFiltre(rechercheCommande, 0, 1, 2)));
+                () -> triCommandes.setRowFilter(texteFiltre(rechercheCommande, 0, 1, 2, 4)));
 
         tableProduits.getSelectionModel().addListSelectionListener(e -> {
             if (!e.getValueIsAdjusting()) {
@@ -239,6 +244,11 @@ public class FenetreAdmin extends JFrame {
         boutonDeconnexion.addActionListener(e -> actionDeconnexion());
         boutonActualiserProduits.addActionListener(e -> actualiserProduits());
         boutonActualiserCommandes.addActionListener(e -> actualiserCommandes());
+        tableCommandes.getSelectionModel().addListSelectionListener(e -> mettreAJourBoutonsStatut());
+        boutonConfirmer.addActionListener(e -> changerStatut(Commande.Statut.CONFIRMEE));
+        boutonLivrer.addActionListener(e -> changerStatut(Commande.Statut.LIVREE));
+        boutonAnnuler.addActionListener(e -> changerStatut(Commande.Statut.ANNULEE));
+        mettreAJourBoutonsStatut();
 
         addWindowListener(new WindowAdapter() {
             @Override
@@ -563,7 +573,16 @@ public class FenetreAdmin extends JFrame {
         resumeCommandes.setForeground(GRIS);
         panneau.add(titrePage("Commandes", haut), BorderLayout.NORTH);
         panneau.add(envelopperTable(tableCommandes), BorderLayout.CENTER);
-        panneau.add(resumeCommandes, BorderLayout.SOUTH);
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        actions.setOpaque(false);
+        actions.add(boutonConfirmer);
+        actions.add(boutonLivrer);
+        actions.add(boutonAnnuler);
+        JPanel bas = new JPanel(new BorderLayout(0, 8));
+        bas.setOpaque(false);
+        bas.add(actions, BorderLayout.NORTH);
+        bas.add(resumeCommandes, BorderLayout.SOUTH);
+        panneau.add(bas, BorderLayout.SOUTH);
         return panneau;
     }
 
@@ -1392,20 +1411,71 @@ public class FenetreAdmin extends JFrame {
         selectionnerProduit(idAConserver);
     }
 
+    /** Numéro de la commande sélectionnée, ou -1. */
+    private int idCommandeChoisie() {
+        int vue = tableCommandes.getSelectedRow();
+        if (vue < 0) {
+            return -1;
+        }
+        return (Integer) modeleCommandes.getValueAt(tableCommandes.convertRowIndexToModel(vue), 0);
+    }
+
+    /** Seuls les changements permis par l'état actuel sont cliquables. */
+    private void mettreAJourBoutonsStatut() {
+        Commande.Statut statut = connecte ? statutsCommandes.get(idCommandeChoisie()) : null;
+        boutonConfirmer.setEnabled(statut != null && statut.peutDevenir(Commande.Statut.CONFIRMEE));
+        boutonLivrer.setEnabled(statut != null && statut.peutDevenir(Commande.Statut.LIVREE));
+        boutonAnnuler.setEnabled(statut != null && statut.peutDevenir(Commande.Statut.ANNULEE));
+    }
+
+    private void changerStatut(Commande.Statut statut) {
+        int id = idCommandeChoisie();
+        if (id < 0) {
+            return;
+        }
+        if (statut == Commande.Statut.ANNULEE && JOptionPane.showConfirmDialog(this,
+                "Annuler la commande n°" + id + " ? La quantité sera remise en stock.",
+                "Annulation", JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE) != JOptionPane.YES_OPTION) {
+            return;
+        }
+        executer(() -> {
+            reseau.changerStatut(id, statut);
+            return id;
+        }, resultat -> {
+            succes("Commande n°" + id + " : " + statut.getLibelle().toLowerCase() + ".");
+            rechargerEnSilence();
+        }, this::rechargerEnSilence);
+    }
+
     private void remplirCommandes(List<Commande> commandes) {
+        int idAConserver = idCommandeChoisie();
+        statutsCommandes.clear();
         modeleCommandes.setRowCount(0);
         int unites = 0;
         for (Commande c : commandes) {
             String nom = nomsProduits.get(c.getIdProduit());
             String produit = nom == null ? "Produit " + c.getIdProduit()
                     : c.getIdProduit() + " - " + nom;
-            modeleCommandes.addRow(new Object[] { c.getId(), c.getClient(), produit, c.getQuantite() });
-            unites += c.getQuantite();
+            statutsCommandes.put(c.getId(), c.getStatut());
+            modeleCommandes.addRow(new Object[] { c.getId(), c.getClient(), produit, c.getQuantite(),
+                    c.getStatut().getLibelle() });
+            if (c.getStatut() != Commande.Statut.ANNULEE) {
+                unites += c.getQuantite();
+            }
         }
         valeurCommandes.setText(String.valueOf(commandes.size()));
         remplirDernieres(commandes);
         resumeCommandes.setText(commandes.size() + " commande(s)  |  " + FORMAT_NOMBRE.format(unites)
                 + " unité(s) commandée(s)");
+        for (int i = 0; i < modeleCommandes.getRowCount(); i++) {
+            if ((Integer) modeleCommandes.getValueAt(i, 0) == idAConserver) {
+                int vue = tableCommandes.convertRowIndexToView(i);
+                if (vue >= 0) {
+                    tableCommandes.setRowSelectionInterval(vue, vue);
+                }
+            }
+        }
+        mettreAJourBoutonsStatut();
     }
 
     /** Carte « Dernières commandes » de l'accueil : les 3 plus récentes. */
@@ -1540,6 +1610,7 @@ public class FenetreAdmin extends JFrame {
         boutonDeconnexion.setEnabled(actif);
         activerActions(actif);
         mettreAJourSelection();
+        mettreAJourBoutonsStatut();
     }
 
     private void activerActions(boolean actif) {
