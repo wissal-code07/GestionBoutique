@@ -129,6 +129,11 @@ public class GestionClient implements Runnable {
                     exigerAdmin();
                     return modifierStock(champs);
                 }
+                case "STATUT" -> {
+                    verifierChamps(champs, 3);
+                    exigerAdmin();
+                    return changerStatut(champs);
+                }
                 case "ECOUTER" -> {
                     verifierChamps(champs, 1);
                     return ecouter();
@@ -209,11 +214,26 @@ public class GestionClient implements Runnable {
         return reponse("OK");
     }
 
+    private List<String> changerStatut(String[] champs) {
+        int idCommande = entier(champs[1]);
+        Commande.Statut statut;
+        try {
+            statut = Commande.Statut.valueOf(champs[2].trim());
+        } catch (IllegalArgumentException e) {
+            return erreur("Valeur invalide");
+        }
+        Commande c = stock.changerStatut(idCommande, statut);
+        sauvegarder();
+        annoncer("EVT;STATUT;" + idCommande + ";" + c.getClient() + ";" + statut.name()
+                + ";" + c.getIdProduit() + ";" + stockDe(c.getIdProduit()));
+        return reponse("OK");
+    }
+
     private List<String> lignesCommandes(List<Commande> commandes) {
         List<String> lignes = new ArrayList<>();
         for (Commande c : commandes) {
             lignes.add("COMMANDE;" + c.getId() + ";" + c.getClient() + ";"
-                    + c.getIdProduit() + ";" + c.getQuantite());
+                    + c.getIdProduit() + ";" + c.getQuantite() + ";" + c.getStatut().name());
         }
         lignes.add("FIN");
         return lignes;
