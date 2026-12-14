@@ -93,7 +93,7 @@ public class FenetreClient extends JFrame {
     private final JLabel valeurArticles = new Theme.Etiquette("0");
 
     private final DefaultTableModel modeleCommandes = new DefaultTableModel(
-            new Object[]{"N°", "Produit", "Prix unitaire", "Quantité", "Total"}, 0) {
+            new Object[]{"N°", "Produit", "Prix unitaire", "Quantité", "Total", "État"}, 0) {
         @Override
         public boolean isCellEditable(int row, int column) {
             return false;
@@ -558,7 +558,11 @@ public class FenetreClient extends JFrame {
             String nom = p == null ? "Produit " + c.getIdProduit() : p.getNom();
             String unitaire = p == null ? "—" : prix(p.getPrix());
             String sousTotal = p == null ? "—" : prix((long) p.getPrix() * c.getQuantite());
-            modeleCommandes.addRow(new Object[]{"#" + c.getId(), nom, unitaire, c.getQuantite(), sousTotal});
+            modeleCommandes.addRow(new Object[]{"#" + c.getId(), nom, unitaire, c.getQuantite(), sousTotal,
+                    c.getStatut().getLibelle()});
+            if (c.getStatut() == Commande.Statut.ANNULEE) {
+                continue;   // une commande annulée ne compte pas dans les totaux
+            }
             articles += c.getQuantite();
             if (p != null) {
                 total += (long) p.getPrix() * c.getQuantite();
@@ -618,6 +622,16 @@ public class FenetreClient extends JFrame {
                     produitsModifies.add(idProduit);
                     afficherMessage("Stock mis à jour : " + nomProduit(idProduit) + " (" + c[3]
                             + " disponible(s)).", Theme.ROSE);
+                }
+                case "STATUT" -> {     // EVT;STATUT;idCommande;client;statut;idProduit;stock
+                    Commande.Statut statut = Commande.Statut.valueOf(c[4]);
+                    if (statut == Commande.Statut.ANNULEE) {
+                        produitsModifies.add(Integer.parseInt(c[5]));
+                    }
+                    if (c[3].equals(nomClient)) {
+                        afficherMessage("Votre commande n°" + c[2] + " est maintenant : "
+                                + statut.getLibelle().toLowerCase() + ".", Theme.ROSE);
+                    }
                 }
                 default -> {
                     return;
