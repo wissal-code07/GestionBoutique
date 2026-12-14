@@ -26,7 +26,7 @@ import java.util.List;
  *
  * Format (UTF-8, une ligne par élément, champs séparés par ';' comme dans le protocole) :
  *   produits.txt  : id;nom;prix;stock
- *   commandes.txt : id;client;idProduit;quantite
+ *   commandes.txt : id;client;idProduit;quantite;statut (statut absent = EN_ATTENTE)
  */
 public class Persistance {
 
@@ -54,7 +54,7 @@ public class Persistance {
         int nbProduits = 0;
         int nbCommandes = 0;
 
-        for (String[] champs : lireLignes(fichierProduits, 4)) {
+        for (String[] champs : lireLignes(fichierProduits, 4, 4)) {
             try {
                 int id = Integer.parseInt(champs[0]);
                 String nom = champs[1];
@@ -70,7 +70,7 @@ public class Persistance {
             }
         }
 
-        for (String[] champs : lireLignes(fichierCommandes, 4)) {
+        for (String[] champs : lireLignes(fichierCommandes, 4, 5)) {
             try {
                 int id = Integer.parseInt(champs[0]);
                 String client = champs[1];
@@ -79,7 +79,9 @@ public class Persistance {
                 if (id <= 0 || client.isBlank() || idProduit <= 0 || quantite <= 0) {
                     throw new IllegalArgumentException("valeur hors limites");
                 }
-                stock.restaurerCommande(new Commande(id, client, idProduit, quantite));
+                Commande.Statut statut = champs.length == 5
+                        ? Commande.Statut.valueOf(champs[4]) : Commande.Statut.EN_ATTENTE;
+                stock.restaurerCommande(new Commande(id, client, idProduit, quantite, statut));
                 nbCommandes++;
             } catch (IllegalArgumentException e) {
                 signalerLigneInvalide(fichierCommandes, champs, e);
@@ -97,7 +99,7 @@ public class Persistance {
      * Les lignes qui n'ont pas le bon nombre de champs sont signalées et ignorées.
      * Renvoie une liste vide si le fichier n'existe pas.
      */
-    private List<String[]> lireLignes(Path fichier, int nbChamps) throws IOException {
+    private List<String[]> lireLignes(Path fichier, int minChamps, int maxChamps) throws IOException {
         List<String[]> resultat = new ArrayList<>();
         if (!Files.exists(fichier)) {
             return resultat;
@@ -111,9 +113,9 @@ public class Persistance {
                     continue;
                 }
                 String[] champs = ligne.split(";", -1);
-                if (champs.length != nbChamps) {
+                if (champs.length < minChamps || champs.length > maxChamps) {
                     System.err.println("Ligne " + numero + " ignorée dans " + fichier
-                            + " (" + champs.length + " champs au lieu de " + nbChamps + ") : " + ligne);
+                            + " (" + champs.length + " champs au lieu de " + maxChamps + ") : " + ligne);
                     continue;
                 }
                 for (int i = 0; i < champs.length; i++) {
@@ -146,7 +148,7 @@ public class Persistance {
         commandes.sort(Comparator.comparingInt(Commande::getId));
         for (Commande c : commandes) {
             lignesCommandes.add(c.getId() + ";" + c.getClient() + ";"
-                    + c.getIdProduit() + ";" + c.getQuantite());
+                    + c.getIdProduit() + ";" + c.getQuantite() + ";" + c.getStatut().name());
         }
 
         ecrireSansRisque(fichierProduits, lignesProduits);
