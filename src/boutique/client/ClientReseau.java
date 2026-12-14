@@ -77,6 +77,12 @@ public class ClientReseau {
         return lireCommandes();
     }
 
+    public synchronized void changerStatut(int idCommande, Commande.Statut statut)
+            throws IOException, ErreurServeurException {
+        envoyer("STATUT;" + idCommande + ";" + statut.name());
+        lireOk();
+    }
+
     /** Ferme la connexion (sans effet si elle n'est pas ouverte). */
     public synchronized void fermer() {
         if (socket != null) {
@@ -153,8 +159,13 @@ public class ClientReseau {
 
     private List<Commande> lireCommandes() throws IOException, ErreurServeurException {
         List<Commande> commandes = new ArrayList<>();
-        for (String[] c : lireListe("COMMANDE", 5)) {
-            commandes.add(new Commande(entier(c[1]), c[2], entier(c[3]), entier(c[4])));
+        for (String[] c : lireListe("COMMANDE", 6)) {
+            try {
+                commandes.add(new Commande(entier(c[1]), c[2], entier(c[3]), entier(c[4]),
+                        Commande.Statut.valueOf(c[5])));
+            } catch (IllegalArgumentException e) {
+                throw new IOException("État invalide reçu : " + c[5]);
+            }
         }
         return commandes;
     }
