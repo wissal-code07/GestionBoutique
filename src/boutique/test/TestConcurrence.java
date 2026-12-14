@@ -11,7 +11,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * Responsable : Membre 6.
  *
  * Cette version teste GestionStock directement (test T01).
- * TODO Membre 6 : faire aussi une version qui passe par le réseau avec 20 ClientReseau (test T11).
+ * La version qui passe par le réseau avec 20 ClientReseau est TestConcurrenceReseau (test T11).
  */
 public class TestConcurrence {
 

@@ -1,0 +1,5 @@
+out/
+# données créées par le serveur à l'exécution
+produits.txt
+commandes.txt
+*.tmp
