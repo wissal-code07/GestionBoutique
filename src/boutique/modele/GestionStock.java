@@ -72,6 +72,30 @@ public class GestionStock {
     return new ArrayList<>(commandes);
 }
 
+    /**
+     * Change l'état d'une commande et la renvoie. Requête STATUT (admin).
+     * synchronized : deux annulations en même temps ne remettent le stock qu'une fois.
+     */
+    public synchronized Commande changerStatut(int idCommande, Commande.Statut statut) {
+        for (Commande c : commandes) {
+            if (c.getId() == idCommande) {
+                if (!c.getStatut().peutDevenir(statut)) {
+                    throw new IllegalArgumentException("Changement d'état impossible : la commande est "
+                            + c.getStatut().getLibelle().toLowerCase());
+                }
+                Produit produit = produits.get(c.getIdProduit());
+                if (statut == Commande.Statut.ANNULEE && produit != null) {
+                    synchronized (produit) {   // même verrou que acheter()
+                        produit.setStock(produit.getStock() + c.getQuantite());
+                    }
+                }
+                c.setStatut(statut);
+                return c;
+            }
+        }
+        throw new IllegalArgumentException("Commande inconnue");
+    }
+
     /** Change le stock d'un produit. Requête STOCK (admin). */
     public void modifierStock(int idProduit, int nouveauStock) {
     Produit produit = produits.get(idProduit);
