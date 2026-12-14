@@ -80,6 +80,7 @@ public class FenetreClient extends JFrame {
     private final Bouton navCatalogue = boutonMenu("Catalogue", Pictogramme.GRILLE);
     private final Bouton navCommandes = boutonMenu("Mes commandes", Pictogramme.DOCUMENT);
     private final JPanel grille = new JPanel(new GridLayout(0, 3, 18, 18));
+    private int colonnes = 3;
     private final JLabel sousTitreCatalogue = new Theme.Etiquette(" ");
     private final Theme.ChampIndice recherche = new Theme.ChampIndice("Rechercher un produit…", 16);
     private final Pilule piluleDirect = new Pilule("Connexion…", Theme.TEXTE_PALE);
@@ -130,7 +131,7 @@ public class FenetreClient extends JFrame {
                 System.exit(0);
             }
         });
-        setMinimumSize(new Dimension(1100, 720));
+        setMinimumSize(new Dimension(800, 640));
         setSize(1260, 800);
         setLocationRelativeTo(null);
 
@@ -212,21 +213,112 @@ public class FenetreClient extends JFrame {
 
     /** En-tête commun : grand titre à gauche, outils à droite. */
     private JPanel entete(JComponent titre, JLabel sousTitre, JComponent... outils) {
-        JPanel entete = new JPanel(new BorderLayout(16, 0));
+        JPanel entete = new JPanel(new EnteteAdaptatif());
         entete.setOpaque(false);
         JPanel textes = new JPanel(new GridLayout(2, 1, 0, 2));
         textes.setOpaque(false);
         sousTitre.setForeground(Theme.TEXTE_DOUX);
         textes.add(titre);
         textes.add(sousTitre);
-        entete.add(textes, BorderLayout.WEST);
+        entete.add(textes);
         JPanel droite = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 8));
         droite.setOpaque(false);
         for (JComponent c : outils) {
             droite.add(c);
         }
-        entete.add(droite, BorderLayout.EAST);
+        entete.add(droite);
         return entete;
+    }
+
+    /**
+     * En-tête qui s'adapte à la largeur : titre à gauche et outils à droite si la place suffit,
+     * sinon les outils passent sous le titre (fenêtre étroite, deux fenêtres côte à côte...).
+     */
+    private static class EnteteAdaptatif implements LayoutManager {
+        private static final int ECART = 16;
+        private int derniereLargeur = -1;
+
+        private static int largeurUtile(Container parent) {
+            Insets i = parent.getInsets();
+            return parent.getWidth() - i.left - i.right;
+        }
+
+        private static boolean surUneLigne(Container parent) {
+            int largeur = largeurUtile(parent);
+            return largeur <= 0 || parent.getComponent(0).getPreferredSize().width + ECART
+                    + parent.getComponent(1).getPreferredSize().width <= largeur;
+        }
+
+        /** Hauteur des outils (FlowLayout) quand ils doivent tenir dans la largeur donnée, sur plusieurs rangs. */
+        private static int hauteurOutils(Container outils, int largeur) {
+            FlowLayout f = (FlowLayout) outils.getLayout();
+            int x = 0;
+            int rang = 0;
+            int total = f.getVgap();
+            for (Component c : outils.getComponents()) {
+                Dimension d = c.getPreferredSize();
+                if (x > 0 && x + f.getHgap() + d.width > largeur) {
+                    total += rang + f.getVgap();
+                    x = 0;
+                    rang = 0;
+                }
+                x += f.getHgap() + d.width;
+                rang = Math.max(rang, d.height);
+            }
+            return total + rang + f.getVgap();
+        }
+
+        @Override
+        public Dimension preferredLayoutSize(Container parent) {
+            Dimension t = parent.getComponent(0).getPreferredSize();
+            Container outils = (Container) parent.getComponent(1);
+            Dimension o = outils.getPreferredSize();
+            Insets i = parent.getInsets();
+            if (surUneLigne(parent)) {
+                return new Dimension(t.width + ECART + o.width + i.left + i.right,
+                        Math.max(t.height, o.height) + i.top + i.bottom);
+            }
+            int w = largeurUtile(parent) + 20;
+            return new Dimension(Math.max(t.width, 0) + i.left + i.right,
+                    t.height + 4 + hauteurOutils(outils, w) + i.top + i.bottom);
+        }
+
+        @Override
+        public Dimension minimumLayoutSize(Container parent) {
+            return new Dimension(0, preferredLayoutSize(parent).height);
+        }
+
+        @Override
+        public void layoutContainer(Container parent) {
+            Component titre = parent.getComponent(0);
+            Container outils = (Container) parent.getComponent(1);
+            FlowLayout flux = (FlowLayout) outils.getLayout();
+            Insets i = parent.getInsets();
+            int w = largeurUtile(parent);
+            Dimension t = titre.getPreferredSize();
+            Dimension o = outils.getPreferredSize();
+            if (surUneLigne(parent)) {
+                flux.setAlignment(FlowLayout.RIGHT);
+                int h = Math.max(t.height, o.height);
+                titre.setBounds(i.left, i.top + (h - t.height) / 2, t.width, t.height);
+                outils.setBounds(i.left + w - o.width, i.top + (h - o.height) / 2, o.width, o.height);
+            } else {
+                flux.setAlignment(FlowLayout.LEFT);
+                titre.setBounds(i.left, i.top, Math.min(t.width, w), t.height);
+                outils.setBounds(i.left - 10, i.top + t.height + 4, w + 20, hauteurOutils(outils, w + 20));
+            }
+            // la hauteur voulue dépend de la largeur : on redemande une mise en page quand elle change
+            if (parent.getWidth() != derniereLargeur) {
+                derniereLargeur = parent.getWidth();
+                SwingUtilities.invokeLater(() -> {
+                    parent.revalidate();
+                    parent.repaint();
+                });
+            }
+        }
+
+        @Override public void addLayoutComponent(String name, Component comp) { }
+        @Override public void removeLayoutComponent(Component comp) { }
     }
 
     /** Ligne de 3 statistiques (index 0 : page catalogue, 1 : page commandes). */
@@ -261,11 +353,25 @@ public class FenetreClient extends JFrame {
         page.add(haut, BorderLayout.NORTH);
 
         grille.setOpaque(false);
-        JPanel conteneur = new JPanel(new BorderLayout());   // les cartes gardent leur hauteur
+        JPanel conteneur = new LargeurDeLaVue();   // les cartes gardent leur hauteur, pas de défilement horizontal
         conteneur.setOpaque(false);
         conteneur.setBorder(new EmptyBorder(0, 0, 12, 4));
         conteneur.add(grille, BorderLayout.NORTH);
-        page.add(Theme.defilant(conteneur, false), BorderLayout.CENTER);
+        JScrollPane defilement = Theme.defilant(conteneur, false);
+        defilement.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+        // nombre de colonnes selon la largeur disponible (1 à 4)
+        defilement.getViewport().addComponentListener(new java.awt.event.ComponentAdapter() {
+            @Override
+            public void componentResized(java.awt.event.ComponentEvent e) {
+                int largeur = defilement.getViewport().getWidth();
+                int n = Math.max(1, Math.min(4, (largeur + 18) / (250 + 18)));
+                if (n != colonnes) {
+                    colonnes = n;
+                    remplirGrille();
+                }
+            }
+        });
+        page.add(defilement, BorderLayout.CENTER);
 
         recherche.getDocument().addDocumentListener(new DocumentListener() {
             @Override public void insertUpdate(DocumentEvent e) { remplirGrille(); }
@@ -383,7 +489,7 @@ public class FenetreClient extends JFrame {
         for (Produit p : catalogue) {
             if (filtre.isEmpty() || p.getNom().toLowerCase(Locale.ROOT).contains(filtre)) {
                 if (affiches == 0) {
-                    grille.setLayout(new GridLayout(0, 3, 18, 18));
+                    grille.setLayout(new GridLayout(0, colonnes, 18, 18));
                 }
                 grille.add(carteProduit(p));
                 affiches++;
@@ -699,6 +805,19 @@ public class FenetreClient extends JFrame {
     // =====================================================================
     // Composants propres à la fenêtre client
     // =====================================================================
+
+    /** Panneau qui prend toujours la largeur de la zone défilante (défilement vertical seulement). */
+    private static class LargeurDeLaVue extends JPanel implements Scrollable {
+        LargeurDeLaVue() {
+            super(new BorderLayout());
+        }
+
+        @Override public Dimension getPreferredScrollableViewportSize() { return getPreferredSize(); }
+        @Override public int getScrollableUnitIncrement(Rectangle r, int o, int d) { return 18; }
+        @Override public int getScrollableBlockIncrement(Rectangle r, int o, int d) { return r.height - 40; }
+        @Override public boolean getScrollableTracksViewportWidth() { return true; }
+        @Override public boolean getScrollableTracksViewportHeight() { return false; }
+    }
 
     /** Sélecteur de quantité « − 1 + », borné entre 1 et le stock. */
     private static class Selecteur extends JPanel {
